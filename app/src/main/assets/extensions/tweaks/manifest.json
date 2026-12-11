@@ -1,0 +1,17 @@
+{
+  "manifest_version": 2,
+  "name": "Sockify tweaks",
+  "version": "4.8",
+  "browser_specific_settings": {
+    "gecko": { "id": "tweaks@sockify" }
+  },
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "https://i.scdn.co/*", "https://*.spotifycdn.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://open.spotify.com/*"],
+      "js": ["background.js", "skin.js"],
+      "css": ["style.css", "skin.css"],
+      "run_at": "document_start"
+    }
+  ]
+}

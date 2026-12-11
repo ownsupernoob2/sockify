@@ -1,0 +1,699 @@
+/*
+ * Reshapes Spotify's desktop player to look like the phone app. skin.js adds the "sw" class
+ * and everything whose name starts with "sw-". Spotify is targeted through data-testid and
+ * ids, which change less often than its generated class names. No :has() here: it makes
+ * every change to this large page expensive on a slow phone.
+ */
+html.sw {
+  --sw-tabs: 60px;
+  --sw-color: #333;
+  --sw-page: #121212;
+}
+html.sw body,
+html.sw #main,
+html.sw [data-testid="root"] {
+  min-width: 0 !important;
+  width: 100vw !important;
+  overflow: hidden;
+  background: #121212 !important;
+}
+html.sw *,
+html.sw *::before,
+html.sw *::after {
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* ---- Pages. Hidden ones stay laid out, which makes switching quick. ---- */
+html.sw #main-view,
+html.sw #Desktop_LeftSidebar_Id {
+  display: flex !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: auto !important;
+  border-radius: 0 !important;
+  background: #121212;
+}
+html.sw #Desktop_LeftSidebar_Id,
+html.sw #global-nav-bar,
+html.sw .sw-panel {
+  visibility: hidden;
+}
+html.sw.sw-library #Desktop_LeftSidebar_Id {
+  visibility: visible;
+  z-index: 4;
+}
+html.sw.sw-library #main-view {
+  visibility: hidden;
+}
+/* Spotify leaves room at the top for its desktop bar. */
+html.sw .main-view-container__scroll-node-child {
+  padding-top: 0 !important;
+  padding-bottom: 140px;
+}
+/* The desktop's title bar that appears on scrolling would cover our back button. */
+html.sw [data-testid="topbar"],
+html.sw [data-testid="LayoutResizer__resize-bar"],
+html.sw #main-view .os-scrollbar,
+html.sw #Desktop_LeftSidebar_Id .os-scrollbar {
+  display: none !important;
+}
+/* Only draw the home shelves that are on screen. */
+html.sw [data-testid="component-shelf"] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+html.sw #main-view .contentSpacing {
+  padding-inline: 16px !important;
+}
+
+/* Search: only the search box from the top bar. */
+html.sw.sw-search #global-nav-bar {
+  visibility: visible;
+  position: fixed !important;
+  inset: 0 0 auto 0 !important;
+  height: 64px !important;
+  padding: 8px 12px !important;
+  background: #121212;
+  z-index: 5;
+}
+html.sw #global-nav-bar > :not(.sw-searchbox),
+html.sw [data-testid="home-button"] {
+  display: none !important;
+}
+html.sw .sw-searchbox,
+html.sw .sw-searchbox * {
+  max-width: none !important;
+}
+html.sw .sw-searchbox,
+html.sw .sw-searchbox form {
+  flex: 1 !important;
+  width: 100% !important;
+}
+html.sw [data-testid="search-input"] {
+  width: 100% !important;
+  opacity: 1 !important;
+  padding-inline: 48px 16px !important;
+}
+/* The bar above comes out 56px tall. */
+html.sw.sw-search #main-view {
+  top: 56px !important;
+}
+
+/* ---- Library ---- */
+html.sw #Desktop_LeftSidebar_Id nav,
+html.sw #Desktop_LeftSidebar_Id nav > div,
+html.sw #Desktop_LeftSidebar_Id nav > div > div {
+  width: 100% !important;
+  border-radius: 0 !important;
+  background: #121212;
+}
+html.sw #Desktop_LeftSidebar_Id header {
+  padding: 16px 12px 8px 60px !important;
+}
+html.sw #Desktop_LeftSidebar_Id header h1 {
+  font-size: 22px !important;
+}
+html.sw #Desktop_LeftSidebar_Id header button[aria-label="Collapse Your Library"] {
+  pointer-events: none;
+  transform: none !important;
+}
+html.sw #Desktop_LeftSidebar_Id header button[aria-label="Collapse Your Library"] > span,
+html.sw #Desktop_LeftSidebar_Id header button[aria-label="Expand Your Library"] {
+  display: none !important;
+}
+html.sw #Desktop_LeftSidebar_Id [role="grid"] {
+  padding-bottom: 140px;
+}
+
+/* Home: room for the account button beside the filter chips. */
+html.sw.sw-home #main-view [data-testid="home-page"] > div:first-child,
+html.sw.sw-home #main-view [aria-label="Home Filters"] {
+  margin-left: 40px;
+}
+
+/* ---- Playlists, albums and other pages ---- */
+html.sw [data-testid="entity-header"] {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  background: linear-gradient(var(--sw-page), #121212) !important;
+}
+/* Spotify's own backdrops, replaced by the gradient above. */
+html.sw [data-testid="entity-header"] > div:not(.contentSpacing) {
+  display: none !important;
+}
+/* Cover above the title, where the desktop has them side by side. */
+html.sw [data-testid="entity-header"] > .contentSpacing {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  height: auto !important;
+  padding: 56px 16px 8px !important;
+  gap: 12px;
+}
+html.sw [data-testid="entity-header"] > .contentSpacing > div:empty {
+  display: none !important;
+}
+html.sw [data-testid="entity-header"] > .contentSpacing > div:not(:last-child) {
+  align-self: center;
+  width: 180px !important;
+  height: 180px !important;
+  margin: 0 !important;
+}
+/* The phone shows no cover for Liked Songs. */
+html.sw.sw-liked [data-testid="entity-header"] > .contentSpacing > div:not(:last-child) {
+  display: none !important;
+}
+html.sw [data-testid="entity-header"] h1 {
+  font-size: 22px !important;
+  line-height: 1.25 !important;
+}
+html.sw [data-testid="action-bar"] {
+  padding: 4px 16px !important;
+}
+html.sw [data-testid="action-bar-row"] {
+  display: flex !important;
+  width: 100%;
+}
+/* Download and friends on the left, play on the right, as on the phone. */
+html.sw [data-testid="action-bar-row"] > div:first-child {
+  order: 9;
+  margin-left: auto;
+}
+html.sw [data-testid="action-bar-row"] [role="combobox"] {
+  display: none !important;
+}
+
+/* Spotify's coloured backdrop behind the buttons, which would not meet our header. */
+html.sw [data-testid="entity-header"] ~ div > div:first-child:empty,
+html.sw [data-testid="action-bar-row"] [data-testid="watch-feed-entity-button"] {
+  display: none !important;
+}
+
+html.sw :is([data-testid="track-list"], [data-testid="playlist-tracklist"], [data-testid="album-tracklist"]) {
+  padding: 0 !important;
+  margin: 0 !important;
+}
+/* Column titles and the column picker. */
+html.sw :is([data-testid="track-list"], [data-testid="playlist-tracklist"], [data-testid="album-tracklist"]) > div:first-child,
+html.sw :is([data-testid="track-list"], [data-testid="playlist-tracklist"], [data-testid="album-tracklist"]) > button {
+  display: none !important;
+}
+html.sw :is([data-testid="track-list"], [data-testid="playlist-tracklist"], [data-testid="album-tracklist"]) [role="presentation"] {
+  padding-inline: 0 !important;
+  margin-inline: 0 !important;
+}
+html.sw :is([data-testid="track-list"], [data-testid="playlist-tracklist"], [data-testid="album-tracklist"]) [data-testid="tracklist-row"] {
+  padding: 0 8px 0 16px !important;
+}
+html.sw [data-testid="tracklist-row"] {
+  display: flex !important;
+  align-items: center;
+  height: 56px;
+  padding: 0 8px 0 16px !important;
+  border: 0 !important;
+}
+html.sw [data-testid="tracklist-row"] > [role="gridcell"] {
+  display: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+html.sw [data-testid="tracklist-row"] > [role="gridcell"][aria-colindex="2"] {
+  display: flex !important;
+  flex: 1;
+  min-width: 0;
+}
+html.sw [data-testid="tracklist-row"] > [role="gridcell"]:last-child {
+  display: flex !important;
+  flex: 0 0 32px;
+  justify-content: flex-end;
+}
+html.sw [data-testid="tracklist-row"] > [role="gridcell"]:last-child > :not([data-testid="more-button"]) {
+  display: none !important;
+}
+html.sw [data-testid="more-button"] {
+  opacity: 1 !important;
+  transform: rotate(90deg);
+}
+html.sw [data-testid="tracklist-row"] img {
+  width: 48px !important;
+  height: 48px !important;
+}
+html.sw [data-testid="tracklist-row"] [aria-label="Music video"] {
+  display: none !important;
+}
+
+/* ---- Spotify's player bar: kept for its buttons, never seen. ---- */
+html.sw .sw-npb {
+  position: fixed !important;
+  left: 0;
+  bottom: var(--sw-tabs);
+  width: 800px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* ---- Queue, friends and lyrics ---- */
+html.sw.sw-queue .sw-panel {
+  visibility: visible;
+  display: flex !important;
+  position: fixed !important;
+  /* Pushed up so that Spotify's own panel title is behind ours. */
+  inset: -12px 0 0 0 !important;
+  width: auto !important;
+  --panel-width: 360px !important;
+  z-index: 22;
+  background: #121212;
+}
+html.sw.sw-queue .sw-panel > div,
+html.sw.sw-queue .sw-panel > div > div,
+html.sw.sw-queue .sw-panel > div > div > div {
+  width: 100% !important;
+  max-width: none !important;
+}
+html.sw:not(.sw-queue) .sw-panel {
+  position: fixed !important;
+  left: 100vw;
+  width: 280px;
+}
+html.sw.sw-lyrics #main-view {
+  visibility: visible;
+  z-index: 22;
+  top: 52px !important;
+}
+.sw-panelhead {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 52px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  background: #121212;
+  color: #fff;
+  font-weight: 700;
+  z-index: 23;
+}
+html.sw-queue .sw-panelhead,
+html.sw-lyrics .sw-panelhead {
+  display: flex;
+}
+
+/* Panels fill the screen, and playlists line their covers up with the buttons above. */
+html.sw.sw-queue .sw-mini {
+  display: none;
+}
+/* Full width, ending above the tab bar. */
+html.sw.sw-queue .sw-panel {
+  bottom: 60px !important;
+}
+/* Spotify fixes the panel at 280px on wrappers further in. */
+html.sw.sw-queue .sw-panel > div > div > div > div,
+html.sw.sw-queue .sw-panel > div > div > div > div > div,
+html.sw.sw-queue .sw-panel > div > div > div > div > div > div,
+html.sw.sw-queue #Desktop_PanelContainer_Id,
+html.sw.sw-queue #Desktop_PanelContainer_Id > div {
+  width: 100% !important;
+  max-width: none !important;
+}
+html.sw [data-testid="playlist-tracklist"] [data-testid="tracklist-row"] {
+  padding-left: 0 !important;
+}
+
+/* ---- Our own elements ---- */
+.sw-account {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: var(--sw-tabs);
+  display: none;
+  gap: 8px;
+  z-index: 10;
+}
+html.sw.sw-signedout .sw-account {
+  display: flex;
+}
+html.sw.sw-signedout .sw-avatar {
+  display: none !important;
+}
+html.sw .sw-account button {
+  flex: 1;
+  height: 48px;
+  border: 0;
+  border-radius: 24px;
+  font: bold 16px sans-serif;
+}
+html.sw .sw-account .sw-signup {
+  background: #1ed760;
+  color: #000;
+}
+html.sw .sw-account .sw-login {
+  background: #fff;
+  color: #000;
+}
+html:not(.sw) :is(.sw-tabs, .sw-mini, .sw-full-player, .sw-avatar, .sw-back, .sw-panelhead, .sw-shade, .sw-drawer) {
+  display: none !important;
+}
+.sw-tabs button,
+.sw-mini button,
+.sw-full-player button,
+.sw-drawer button,
+.sw-panelhead button,
+.sw-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: #fff;
+}
+.sw-icon {
+  display: flex;
+}
+.sw-icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sw-icon svg.fill {
+  fill: currentColor;
+  stroke-width: 1;
+}
+
+.sw-tabs {
+  position: fixed;
+  inset: auto 0 0 0;
+  height: var(--sw-tabs);
+  display: flex;
+  padding-top: 4px;
+  background: linear-gradient(rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.94) 40%);
+  z-index: 10;
+}
+.sw-tabs button {
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  color: #b3b3b3;
+  font-size: 11px;
+}
+.sw-tabs button.sw-on {
+  color: #fff;
+}
+.sw-tabs .sw-on .sw-icon[data-icon="home"] svg {
+  fill: currentColor;
+}
+
+.sw-mini {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: var(--sw-tabs);
+  height: 56px;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  border-radius: 8px;
+  background: var(--sw-color);
+  color: #fff;
+  z-index: 9;
+}
+html.sw-playing .sw-mini {
+  display: flex;
+}
+.sw-mini img {
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  margin-right: 6px;
+}
+.sw-minitext {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 700;
+}
+.sw-line {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.sw-line i {
+  display: block;
+  height: 100%;
+  background: #fff;
+}
+.sw-marquee {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+}
+.sw-marquee span {
+  display: inline-block;
+  white-space: pre;
+}
+.sw-scroll span {
+  animation: sw-scroll 12s linear infinite;
+  will-change: transform;
+}
+@keyframes sw-scroll {
+  0%, 15% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.sw-full-player {
+  position: fixed;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  padding: 8px 24px 24px;
+  overflow-y: auto;
+  background: linear-gradient(var(--sw-color), #121212 640px);
+  color: #fff;
+  z-index: 20;
+}
+html.sw-full .sw-full-player {
+  display: flex;
+}
+.sw-full-player > * {
+  flex-shrink: 0;
+}
+.sw-full-player header {
+  display: flex;
+  align-items: center;
+  margin: 0 -12px;
+  text-align: center;
+}
+.sw-full-player header div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+}
+.sw-art {
+  width: min(100%, 52vh);
+  aspect-ratio: 1;
+  align-self: center;
+  object-fit: cover;
+  border-radius: 8px;
+  margin: 20px 0 clamp(16px, 6vh, 56px);
+}
+.sw-song {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sw-song > div {
+  flex: 1;
+  min-width: 0;
+}
+.sw-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+.sw-artist {
+  color: #ccc;
+  font-size: 15px;
+}
+.sw-seek {
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  margin: 8px 0 0;
+  background: transparent;
+}
+.sw-seek::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff var(--done, 0%), rgba(255, 255, 255, 0.3) var(--done, 0%));
+}
+.sw-seek::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+.sw-times {
+  display: flex;
+  justify-content: space-between;
+  color: #bbb;
+  font-size: 11px;
+}
+.sw-controls,
+.sw-extras {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px -8px;
+}
+.sw-controls .sw-icon svg {
+  width: 32px;
+  height: 32px;
+}
+.sw-controls :is(.sw-shuffle, .sw-repeat) .sw-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.sw-full-player .sw-play {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #fff;
+  color: #000;
+}
+.sw-full-player .sw-active {
+  color: #1ed760;
+}
+.sw-push {
+  margin-left: auto;
+}
+.sw-full-player .sw-lyricscard {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  margin: 12px -8px 0;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--sw-color);
+  text-align: left;
+}
+.sw-lyricscard span {
+  white-space: pre-line;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.sw-avatar {
+  position: fixed;
+  top: 20px;
+  left: 12px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #1ed760 center / cover;
+  color: #000;
+  font-weight: 700;
+  z-index: 8;
+}
+html.sw.sw-library .sw-avatar {
+  top: 18px;
+}
+html.sw:not(.sw-home, .sw-library) .sw-avatar {
+  display: none;
+}
+.sw-back {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 8;
+}
+html:not(.sw-other) .sw-back {
+  display: none;
+}
+
+/* ---- Account menu: slides in and pushes the app aside, as on the phone ---- */
+html.sw #main,
+.sw-tabs,
+.sw-mini,
+.sw-avatar,
+.sw-back {
+  transition: transform 0.2s;
+}
+html.sw.sw-drawer-open :is(#main, .sw-tabs, .sw-mini, .sw-avatar, .sw-back) {
+  transform: translateX(88vw);
+}
+.sw-shade {
+  position: fixed;
+  inset: 0;
+  display: none;
+  z-index: 30;
+}
+html.sw-drawer-open .sw-shade {
+  display: block;
+  background: rgba(0, 0, 0, 0.5);
+  left: 88vw;
+}
+.sw-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 88vw;
+  padding: 8px;
+  overflow-y: auto;
+  background: #1f1f1f;
+  z-index: 31;
+  transform: translateX(-100%);
+  transition: transform 0.2s;
+}
+html.sw-drawer-open .sw-drawer {
+  transform: none;
+}
+.sw-drawer button {
+  justify-content: flex-start;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 8px;
+  font-size: 16px;
+  text-align: left;
+}
+.sw-drawer .sw-who {
+  margin-bottom: 8px;
+  padding: 16px 8px;
+  border-radius: 8px;
+  background: #2a2a2a;
+}
+.sw-who > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.sw-who b {
+  font-size: 18px;
+}
+.sw-who small {
+  color: #b3b3b3;
+  font-size: 12px;
+}
+.sw-face {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #1ed760 center / cover;
+}

@@ -1,0 +1,18 @@
+/* Your own styling for Spotify goes here. Rebuild the app after editing. */
+
+/* Feel like an app rather than a web page. */
+html, body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+* {
+  scrollbar-width: none;
+}
+
+/* Hide "get the app" links, which do nothing on this phone. */
+a[href^="/download"],
+a[href*="spotify.link"],
+a[href*="app.link"],
+a[href*="onelink"] {
+  display: none !important;
+}

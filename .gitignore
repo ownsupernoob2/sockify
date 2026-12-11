@@ -1,0 +1,11 @@
+# The signing key must never be published: anyone holding it can sign "updates".
+signing/
+*.keystore
+
+local.properties
+.tools/
+.gradle/
+build/
+app/build/
+dist/
+design/
