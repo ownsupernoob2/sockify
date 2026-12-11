@@ -261,6 +261,8 @@ public class MainActivity extends Activity {
         }
         labels.add(player.desktop() ? "Use Spotify's mobile site" : "Use app look");
         actions.add(() -> player.setDesktop(!player.desktop()));
+        labels.add("Mute ads: " + (player.muteAds() ? "on" : "off"));
+        actions.add(() -> player.setMuteAds(!player.muteAds()));
         labels.add("Add extension");
         actions.add(this::askForExtension);
         labels.add("My extensions");

@@ -184,6 +184,7 @@ final class Player {
         session.setPermissionDelegate(new Permissions());
         session.setNavigationDelegate(new Navigation());
         session.setMediaSessionDelegate(new Media());
+        session.setContentDelegate(new Titles());
         session.open(runtime);
         session.setActive(true);
         session.setPriorityHint(GeckoSession.PRIORITY_HIGH);
@@ -299,6 +300,8 @@ final class Player {
         }
     }
 
+    private boolean adPlaying;
+
     private class Navigation implements GeckoSession.NavigationDelegate {
         @Override
         public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s, LoadRequest request) {
@@ -355,6 +358,33 @@ final class Player {
         return false;
     }
 
+    boolean muteAds() {
+        return prefs.getBoolean("muteAds", true);
+    }
+
+    void setMuteAds(boolean on) {
+        prefs.edit().putBoolean("muteAds", on).apply();
+        applyMute();
+    }
+
+    /** Silences the page from outside, as muting a browser tab does; Spotify's volume is untouched. */
+    private void applyMute() {
+        if (media != null) media.muteAudio(adPlaying && muteAds());
+    }
+
+    /** Spotify names the page after what is playing, and says so when that is an advertisement. */
+    private class Titles implements GeckoSession.ContentDelegate {
+        @Override
+        public void onTitleChange(GeckoSession s, String title) {
+            boolean ad = title != null && (title.equals("Advertisement")
+                    || title.startsWith("Spotify \u2013 Advertisement"));
+            if (ad == adPlaying) return;
+            adPlaying = ad;
+            Log.i(TAG, ad ? "Advertisement started" : "Advertisement over");
+            applyMute();
+        }
+    }
+
     private class Media implements MediaSession.Delegate {
         @Override
         public void onActivated(GeckoSession s, MediaSession m) {
@@ -391,6 +421,7 @@ final class Player {
         @Override
         public void onPlay(GeckoSession s, MediaSession m) {
             media = m;
+            applyMute();
             playing = true;
             changed();
             if (starting()) {
