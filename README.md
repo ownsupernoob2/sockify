@@ -1,9 +1,9 @@
 # sockify
-Sockify: a Spotify web player wrapper for old Android phones (6.0 and up). App downloads are under Releases. (and a special feature 🥹✌️)
+Sockify: a Spotify web player wrapper for old Android phones (6.0 and up) (and a special feature for newer phones 🥹✌️). App downloads are under Releases. 
 
 
 > Sockify is an unofficial, personal project. It is not made, endorsed or supported by Spotify.
-> You need your own Spotify account. It has bugs.
+> You need your own Spotify account. It has bugs. (dw I don't have access to your account)
 
 ## Install
 
@@ -21,16 +21,6 @@ Download an APK from [Releases](https://github.com/ownsupernoob2/sockify/release
 ## Build it
 
 You need JDK 17, the Android SDK and Gradle 8.13.
-
-    gradle assembleRelease
-
-The APKs appear under `app/build/outputs/apk/`. Without `signing/sockify.keystore` they are
-signed with your own debug key, so they cannot update a copy installed from Releases.
-
-If you distribute your own builds, change the releases address in
-`app/src/main/java/com/sockify/Update.java`.
-
-To ship extensions already installed, see [default-extensions](default-extensions/README.txt).
 
 ## Licence
 
