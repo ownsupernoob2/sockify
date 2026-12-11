@@ -6,7 +6,7 @@ plugins {
 def gecko = '143.0.20251003115653'
 
 // Raised by release.ps1. Installed copies update when a release has a higher number.
-def build = 3
+def build = 4
 
 android {
     namespace 'com.sockify'
