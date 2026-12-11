@@ -44,6 +44,7 @@ final class Player {
     static final String HOME = "https://open.spotify.com/";
     private static final String TWEAKS = "resource://android/assets/extensions/tweaks/";
     private static final String TWEAKS_ID = "tweaks@sockify";
+    private static final long RELOAD_EVERY = 2 * 60 * 1000;
 
     interface Listener {
         void onPlaybackChanged();
@@ -301,6 +302,61 @@ final class Player {
     }
 
     private boolean adPlaying;
+    /** The page's name for the last real song, "Song \u2022 Artist". */
+    private String lastSong = "";
+    /** Set while we reload past an advertisement, to the song that played before it. */
+    private String resumeAfter;
+    private long reloadedAt = -RELOAD_EVERY;
+    private final Runnable giveUpResume = this::endResume;
+    private final Runnable moveOn = () -> {
+        // Spotify may come back on the song we had already heard; the page then skips it.
+        if (page != null && resumeAfter != null) {
+            try {
+                page.postMessage(new JSONObject().put("command", "skip").put("title", resumeAfter));
+            } catch (JSONException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        endResume();
+    };
+
+    /** True from reloading until the music is back, so the phone must stay awake. */
+    boolean resuming() {
+        return resumeAfter != null;
+    }
+
+    private void endResume() {
+        handler.removeCallbacks(giveUpResume);
+        handler.removeCallbacks(moveOn);
+        resumeAfter = null;
+        changed();
+    }
+
+    boolean skipAds() {
+        return prefs.getBoolean("skipAds", true);
+    }
+
+    void setSkipAds(boolean on) {
+        prefs.edit().putBoolean("skipAds", on).apply();
+    }
+
+    /**
+     * Reloads the page to get past an advertisement. Only once in a while: if Spotify brings
+     * the ad straight back, it stays muted instead of reloading for ever.
+     */
+    private void reloadPastAd() {
+        long now = SystemClock.elapsedRealtime();
+        // Only for music playing here, on the page whose play button we can press.
+        if (!skipAds() || !playing || !skinned || now - reloadedAt < RELOAD_EVERY) return;
+        reloadedAt = now;
+        resumeAfter = lastSong;
+        Log.i(TAG, "Reloading past an advertisement");
+        // First, so that the service keeps the phone awake while nothing plays.
+        changed();
+        setSkinned(false);
+        handler.postDelayed(giveUpResume, 40000);
+        session.reload();
+    }
 
     private class Navigation implements GeckoSession.NavigationDelegate {
         @Override
@@ -336,7 +392,7 @@ final class Player {
         String[] parts = text.split("/");
         if (parts[0].equals("ready")) {
             setSkinned(true);
-            if (starting()) askPageToPlay();
+            if (starting() || resuming()) askPageToPlay();
         } else if (parts[0].equals("signedin")) {
             isSignedIn = true;
             if (signedIn != null) signedIn.run();
@@ -378,10 +434,12 @@ final class Player {
         public void onTitleChange(GeckoSession s, String title) {
             boolean ad = title != null && (title.equals("Advertisement")
                     || title.startsWith("Spotify \u2013 Advertisement"));
+            if (!ad && title != null && title.contains(" \u2022 ")) lastSong = title;
             if (ad == adPlaying) return;
             adPlaying = ad;
             Log.i(TAG, ad ? "Advertisement started" : "Advertisement over");
             applyMute();
+            if (ad) reloadPastAd();
         }
     }
 
@@ -428,6 +486,10 @@ final class Player {
                 // A moment for Spotify's servers to hear that we are playing.
                 handler.removeCallbacks(started);
                 handler.postDelayed(started, 2000);
+            }
+            if (resuming()) {
+                handler.removeCallbacks(moveOn);
+                handler.postDelayed(moveOn, 2000);
             }
         }
 

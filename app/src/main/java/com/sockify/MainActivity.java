@@ -263,6 +263,8 @@ public class MainActivity extends Activity {
         actions.add(() -> player.setDesktop(!player.desktop()));
         labels.add("Mute ads: " + (player.muteAds() ? "on" : "off"));
         actions.add(() -> player.setMuteAds(!player.muteAds()));
+        labels.add("Reload past ads: " + (player.skipAds() ? "on" : "off"));
+        actions.add(() -> player.setSkipAds(!player.skipAds()));
         labels.add("Add extension");
         actions.add(this::askForExtension);
         labels.add("My extensions");

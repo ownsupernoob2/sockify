@@ -122,7 +122,7 @@ public class PlayerService extends Service implements Player.Listener {
 
     @Override
     public void onPlaybackChanged() {
-        if (player.playing) {
+        if (player.playing || player.resuming()) {
             wakeLock.acquire();
             wifiLock.acquire();
         } else {

@@ -406,6 +406,8 @@
   let triedAt = 0;
   port.onMessage.addListener((message) => {
     if (message.command === "seek") seekTo(message.seconds);
+    // After reloading past an ad: still on the song from before it means move on.
+    if (message.command === "skip" && message.title && document.title === message.title) spotify.next();
     if (message.command !== "play") return;
     wantPlay = true;
     triedAt = 0;
