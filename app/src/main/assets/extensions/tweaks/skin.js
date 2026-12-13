@@ -406,8 +406,6 @@
   let triedAt = 0;
   port.onMessage.addListener((message) => {
     if (message.command === "seek") seekTo(message.seconds);
-    // After reloading past an ad: still on the song from before it means move on.
-    if (message.command === "skip" && message.title && document.title === message.title) spotify.next();
     if (message.command !== "play") return;
     wantPlay = true;
     triedAt = 0;
@@ -434,6 +432,55 @@
       if (away) takeOver();
       else control.click();
     }
+  }
+
+  // ---- Advertisements ---------------------------------------------------------------
+  // Spotify names the page after what is playing: "Song \u2022 Artist", or an advertisement.
+  // To get past one we have the app reload the page, and carry on from this note after.
+  const AD_NOTE = "sw-ad";
+  const note = JSON.parse(sessionStorage.getItem(AD_NOTE) || "null");
+  // The song heard before the last reload.
+  let reloadedAfter = note?.song;
+  // Set while this page is the one that was reloaded and the music is not back yet.
+  let resume = note && !note.done && Date.now() - note.at < 40000 ? note : null;
+  if (resume) wantPlay = true;
+  let song = "";
+  let heardAt = 0;
+  let backAt = 0;
+  let onAd = false;
+
+  function watchAds(playing) {
+    // Give up if the music does not come back, or we would keep pressing play for ever.
+    if (resume && Date.now() - resume.at > 40000) {
+      resume = null;
+      wantPlay = false;
+    }
+    const title = document.title;
+    const ad = title === "Advertisement" || title.startsWith("Spotify \u2013 Advertisement");
+    if (!ad && title.includes(" \u2022 ")) {
+      if (playing) {
+        song = title;
+        heardAt = Date.now();
+      }
+      if (resume && playing) {
+        backAt ||= Date.now();
+        // Give Spotify a moment, then move on if it came back on the song already heard.
+        if (Date.now() - backAt > 1500) {
+          if (title === resume.song) spotify.next();
+          sessionStorage.setItem(AD_NOTE, JSON.stringify({ ...resume, done: true }));
+          resume = null;
+          app("resumed");
+        }
+      }
+    }
+    if (ad === onAd) return;
+    onAd = ad;
+    // Only for music that was playing here a moment ago. If no new song has been heard since
+    // the last reload, the ad has come straight back: leave it muted, or we would loop.
+    if (!ad || elsewhere() || Date.now() - heardAt > 8000 || song === reloadedAfter) return;
+    reloadedAfter = song;
+    sessionStorage.setItem(AD_NOTE, JSON.stringify({ song, at: Date.now() }));
+    app("ad");
   }
 
   let lastPath = location.pathname;
@@ -478,6 +525,10 @@
       avatar.style.backgroundImage = drawerArt.style.backgroundImage = picture;
     }
     setText(avatar, face ? "" : userName().slice(0, 1));
+
+    watchAds(id("control-button-playpause")?.getAttribute("aria-label") === "Pause");
+    // A reloaded page may show no song until asked to play.
+    if (wantPlay && !id("context-item-link")) startHere(false);
 
     const link = id("context-item-link");
     html.classList.toggle("sw-playing", !!link);

@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sockify simulator</title>
+<style>
+  body { margin: 0; display: flex; gap: 24px; padding: 16px; background: #222; color: #eee; font: 14px sans-serif; }
+  iframe { width: 390px; height: 760px; border: 1px solid #555; border-radius: 16px; background: #121212; }
+  section { max-width: 420px; }
+  label { display: block; margin: 8px 0; }
+  button { padding: 8px 14px; margin: 4px 4px 4px 0; }
+  pre { background: #111; padding: 8px; height: 280px; overflow: auto; white-space: pre-wrap; }
+  #state { font-weight: bold; }
+</style>
+<iframe src="phone.html" title="Simulated phone"></iframe>
+<section>
+  <h2>Sockify simulator</h2>
+  <p>The page runs the app's real <code>skin.js</code> and styles. Spotify and the Android side
+    are <b>stand-ins</b>, so this cannot show how real ads behave, or whether the engine
+    really mutes and plays.</p>
+  <label>After a reload, Spotify comes back on
+    <select id="after">
+      <option value="same">the song before the ad</option>
+      <option value="next">the next song</option>
+      <option value="ad">the same ad again</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="gap" checked> Music stops for a moment before the ad</label>
+  <label><input type="checkbox" id="blank"> No song shown until something plays</label>
+  <label><input type="checkbox" id="blocked"> Play button does nothing after a reload</label>
+  <label><input type="checkbox" id="muteAds" checked> App: Mute ads</label>
+  <label><input type="checkbox" id="skipAds" checked> App: Reload past ads</label>
+  <button id="ad">Start an ad</button>
+  <button id="reset">Start over</button>
+  <p id="state"></p>
+  <pre id="log"></pre>
+</section>
+<script>
+  // Options and the log live in localStorage, so that they outlast the phone's reloads.
+  const $ = (id) => document.getElementById(id);
+  const frame = document.querySelector("iframe");
+  const options = ["after", "gap", "blank", "blocked", "muteAds", "skipAds"];
+  function save() {
+    const chosen = {};
+    for (const name of options) chosen[name] = $(name).type === "checkbox" ? $(name).checked : $(name).value;
+    localStorage.setItem("sim-options", JSON.stringify(chosen));
+  }
+  for (const name of options) $(name).addEventListener("change", save);
+  save();
+  $("ad").onclick = () => frame.contentWindow.startAd();
+  $("reset").onclick = () => {
+    frame.contentWindow.sessionStorage.clear();
+    localStorage.removeItem("sim-log");
+    frame.contentWindow.location.reload();
+  };
+  setInterval(() => {
+    const phone = frame.contentWindow;
+    if (phone.describe) $("state").textContent = phone.describe();
+    const log = localStorage.getItem("sim-log") || "";
+    if ($("log").textContent !== log) {
+      $("log").textContent = log;
+      $("log").scrollTop = 1e9;
+    }
+  }, 250);
+</script>

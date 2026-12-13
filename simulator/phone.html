@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Spotify – Web Player</title>
+<link rel="stylesheet" href="../app/src/main/assets/extensions/tweaks/style.css">
+<link rel="stylesheet" href="../app/src/main/assets/extensions/tweaks/skin.css">
+<body>
+<div id="root"><div>
+  <div id="main-view"><h1 style="padding: 70px 16px">Fake Spotify</h1></div>
+  <div>
+    <div data-testid="now-playing-bar">
+      <div data-testid="now-playing-widget-v2" id="widget"></div>
+      <div data-testid="general-controls"><button aria-checked="false">Shuffle</button>
+        <button data-testid="control-button-skip-back">Previous</button>
+        <button data-testid="control-button-playpause" aria-label="Play">Play</button>
+        <button data-testid="control-button-skip-forward">Next</button>
+        <button data-testid="control-button-repeat" aria-checked="false">Repeat</button></div>
+      <span data-testid="playback-position">0:00</span><span data-testid="playback-duration">3:00</span>
+    </div>
+  </div>
+</div></div>
+<a data-testid="user-widget-link" aria-label="Test user" hidden></a>
+<script src="fake.js"></script>
+<script src="../app/src/main/assets/extensions/tweaks/skin.js"></script>
