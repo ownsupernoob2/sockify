@@ -697,3 +697,18 @@ html.sw-drawer-open .sw-drawer {
   border-radius: 50%;
   background: #1ed760 center / cover;
 }
+
+/* A tap shows at once, and is not held back to see whether it was a double tap. */
+html.sw :is(button, a, input, [role="button"], [role="row"], .sw-mini) {
+  touch-action: manipulation;
+}
+html.sw :is(.sw-tabs, .sw-mini, .sw-full-player, .sw-drawer, .sw-panelhead, .sw-account) button:active,
+html.sw :is(.sw-back, .sw-avatar, .sw-mini):active,
+html.sw [data-testid="tracklist-row"]:active {
+  opacity: 0.5;
+}
+
+/* The page being left, while Spotify builds the next one. */
+html.sw.sw-loading #main-view {
+  opacity: 0.35;
+}

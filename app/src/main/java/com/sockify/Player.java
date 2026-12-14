@@ -70,6 +70,8 @@ final class Player {
     boolean canGoBack;
     /** We sent the user to Spotify, so ask what they want when they come back. */
     boolean handedOff;
+    /** Set by the activity while it can be seen. */
+    boolean onScreen;
 
     Listener listener;
 
@@ -169,6 +171,7 @@ final class Player {
     private Player(Context context) {
         app = context;
         prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        EventLog.add(app, "app started");
 
         runtime = GeckoRuntime.create(app, new GeckoRuntimeSettings.Builder()
                 .consoleOutput(false)
@@ -301,6 +304,7 @@ final class Player {
     }
 
     private boolean adPlaying;
+    private long adStartedAt;
     private boolean resuming;
     private final Runnable giveUpResume = this::endResume;
 
@@ -316,25 +320,55 @@ final class Player {
         changed();
     }
 
+    /** For adswap.js, which the page passes this on to. */
+    private void tellSkipAds() {
+        if (page == null) return;
+        try {
+            page.postMessage(new JSONObject().put("command", "swap").put("on", skipAds()));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     boolean skipAds() {
         return prefs.getBoolean("skipAds", true);
     }
 
     void setSkipAds(boolean on) {
         prefs.edit().putBoolean("skipAds", on).apply();
+        tellSkipAds();
     }
 
-    /** skin.js asks for this on an advertisement, and presses play on the new page. */
+    /**
+     * skin.js asks for this when it could not fast-forward an advertisement, and presses play
+     * on the new page.
+     */
     private void reloadPastAd() {
         if (!skipAds()) return;
+        // With the screen off or another app in front, a reloaded page can stay unfinished
+        // until we are opened again, which leaves silence. Muting is all that is safe then.
+        if (!onScreen) {
+            EventLog.add(app, "not on screen, so muting the advertisement instead");
+            return;
+        }
         resuming = true;
-        Log.i(TAG, "Reloading past an advertisement");
+        EventLog.add(app, "reloading past an advertisement");
         // First, so that the service keeps the phone awake while nothing plays.
         changed();
         setSkinned(false);
+        // The browser stays muted across a reload, so unmute first. An ad that returns is muted again.
+        if (adPlaying) countBreak();
+        adPlaying = false;
+        applyMute();
         handler.removeCallbacks(giveUpResume);
         handler.postDelayed(giveUpResume, 40000);
         session.reload();
+    }
+
+    /** An advertisement break has just ended, one way or another. */
+    private void countBreak() {
+        int seconds = (int) Math.round((SystemClock.elapsedRealtime() - adStartedAt) / 1000.0);
+        AdStats.record(app, seconds, skipAds(), muteAds());
     }
 
     private class Navigation implements GeckoSession.NavigationDelegate {
@@ -369,12 +403,25 @@ final class Player {
     /** A request from skin.js, such as "color/aa2200". Anything unexpected is ignored. */
     private void message(String text) {
         String[] parts = text.split("/");
-        if (parts[0].equals("ready")) {
+        if (parts.length == 2 && parts[0].equals("log") && parts[1].matches("[a-z-]{1,40}")) {
+            EventLog.add(app, "page: " + parts[1]);
+        } else if (parts[0].equals("ready")) {
+            EventLog.add(app, "page: ready");
             setSkinned(true);
+            tellSkipAds();
             if (starting()) askPageToPlay();
+        } else if (parts[0].equals("rush")) {
+            if (skipAds() && page != null) {
+                try {
+                    page.postMessage(new JSONObject().put("command", "rush"));
+                } catch (JSONException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
         } else if (parts[0].equals("ad")) {
             reloadPastAd();
         } else if (parts[0].equals("resumed")) {
+            EventLog.add(app, "page: music back");
             endResume();
         } else if (parts[0].equals("signedin")) {
             isSignedIn = true;
@@ -419,7 +466,9 @@ final class Player {
                     || title.startsWith("Spotify \u2013 Advertisement"));
             if (ad == adPlaying) return;
             adPlaying = ad;
-            Log.i(TAG, ad ? "Advertisement started" : "Advertisement over");
+            if (ad) adStartedAt = SystemClock.elapsedRealtime();
+            else countBreak();
+            EventLog.add(app, ad ? "advertisement started" : "advertisement over");
             applyMute();
         }
     }
@@ -432,6 +481,7 @@ final class Player {
 
         @Override
         public void onDeactivated(GeckoSession s, MediaSession m) {
+            EventLog.add(app, "media ended");
             media = null;
             playing = false;
             changed();
@@ -461,6 +511,7 @@ final class Player {
         public void onPlay(GeckoSession s, MediaSession m) {
             media = m;
             applyMute();
+            if (!playing) EventLog.add(app, "playing");
             playing = true;
             changed();
             if (starting()) {
@@ -472,6 +523,7 @@ final class Player {
 
         @Override
         public void onPause(GeckoSession s, MediaSession m) {
+            if (playing) EventLog.add(app, "paused");
             playing = false;
             changed();
         }

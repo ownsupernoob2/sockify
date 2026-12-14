@@ -17,7 +17,8 @@ Download an APK from [Releases](https://github.com/ownsupernoob2/sockify/release
 - Reshapes the web player to look more like a phone app
 - Hands playback over from the Spotify app, if the phone has it
 - Installs Firefox extensions from addons.mozilla.org
-- Mutes Spotify's ads (can be switched off in the app menu)
+- Tries to skip or shorten Spotify's ads, and mutes what is left (both are on to start with and can be switched off in the app menu), and keeps a count of how that went
+- Keeps a short event log on your phone (no song names or account details). It is only sent if you share it from the app menu, under **Share problem report**
 
 ## Build it
 

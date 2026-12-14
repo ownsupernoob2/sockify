@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
 
     private Player player;
     private GeckoView view;
+    private Panel panel;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -125,6 +126,7 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        player.onScreen = true;
         if (player.handedOff && sawNotice() && autoSpotify()) handoff.ask();
         // An update that finished downloading while we were away.
         if (waitingUpdate != null) {
@@ -203,6 +205,7 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         visible = false;
+        player.onScreen = false;
         // The user went elsewhere; do not pull them into Spotify later.
         if (player.starting()) {
             cancelHandOff();
@@ -225,6 +228,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         // Detach the view only. The page keeps running in Player.
         view.releaseSession();
+        if (panel != null) panel.dismiss();
         player.showMenu = null;
         player.skinChanged = null;
         player.signedIn = null;
@@ -246,37 +250,73 @@ public class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        SharedPreferences prefs = getSharedPreferences("settings", MODE_PRIVATE);
-        boolean open = prefs.getBoolean("openSpotify", false);
-        List<String> labels = new ArrayList<>();
-        List<Runnable> actions = new ArrayList<>();
+        if (panel == null) panel = new Panel(this);
+        SharedPreferences prefs = settings();
+        panel.begin();
+        panel.title("Sockify", "Version " + version());
+        panel.summary(AdStats.read(this), () -> {
+            panel.begin();
+            panel.statistics(AdStats.read(this), this::showMenu);
+        });
+
+        panel.section("Ads");
+        panel.toggle("Skip ads", "Gets past advertisements as quickly as it can",
+                player.skipAds(), player::setSkipAds);
+        panel.toggle("Mute ads", "Silences whatever is not skipped",
+                player.muteAds(), player::setMuteAds);
+
+        panel.section("Player");
         // Only offered on phones that can run the real app.
         if (spotifyApp() != null) {
-            labels.add("Open the Spotify app on launch: " + (open ? "on" : "off"));
-            actions.add(() -> {
-                prefs.edit().putBoolean("openSpotify", !open).apply();
-                // Turning it on again also brings the instructions back.
-                if (!open) prefs.edit().putBoolean("skipSteps", false).apply();
-            });
+            panel.toggle("Open Spotify on launch", "Use the Spotify app to pick music",
+                    prefs.getBoolean("openSpotify", false), on -> {
+                        prefs.edit().putBoolean("openSpotify", on).apply();
+                        // Turning it on again also brings the instructions back.
+                        if (on) prefs.edit().putBoolean("skipSteps", false).apply();
+                    });
         }
-        labels.add(player.desktop() ? "Use Spotify's mobile site" : "Use app look");
-        actions.add(() -> player.setDesktop(!player.desktop()));
-        labels.add("Mute ads: " + (player.muteAds() ? "on" : "off"));
-        actions.add(() -> player.setMuteAds(!player.muteAds()));
-        labels.add("Reload past ads: " + (player.skipAds() ? "on" : "off"));
-        actions.add(() -> player.setSkipAds(!player.skipAds()));
-        labels.add("Add extension");
-        actions.add(this::askForExtension);
-        labels.add("My extensions");
-        actions.add(this::listExtensions);
-        labels.add("Reload");
-        actions.add(() -> player.session.reload());
-        labels.add("Check for updates");
-        actions.add(() -> Update.check(this, player.runtime, true));
-        labels.add("Quit");
-        actions.add(this::quit);
+        panel.toggle("App look", "Off shows Spotify's own mobile site", player.desktop(), on -> {
+            panel.dismiss();
+            player.setDesktop(on);
+        });
+        item("Reload", "If the player stops responding", () -> player.session.reload());
+
+        panel.section("Extensions");
+        item("Add extension", "From a Firefox add-on link", this::askForExtension);
+        item("My extensions", null, this::listExtensions);
+
+        panel.section("Help");
+        item("Check for updates", null, () -> Update.check(this, player.runtime, true));
+        item("Share problem report", null, this::shareReport);
+        item("Quit", "Stops the music and closes Sockify", this::quit);
+    }
+
+    /** A menu row that closes the menu and then acts. */
+    private void item(String name, String about, Runnable run) {
+        panel.action(name, about, () -> {
+            panel.dismiss();
+            run.run();
+        });
+    }
+
+    private String version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "?";
+        }
+    }
+
+    private void shareReport() {
         new AlertDialog.Builder(this)
-                .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run())
+                .setTitle("Share problem report")
+                .setMessage("Sockify keeps a short log on this phone: your phone model, and when "
+                        + "music played, paused or showed an ad. No song names or account details. "
+                        + "Nothing is sent unless you share it here.")
+                .setPositiveButton("Share", (d, w) -> startActivity(Intent.createChooser(
+                        new Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, EventLog.report(this)), null)))
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 

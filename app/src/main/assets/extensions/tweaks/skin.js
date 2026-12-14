@@ -100,7 +100,14 @@
   // ---- Spotify's own controls -------------------------------------------------------
   const spotify = {
     widget: () => id("now-playing-widget-v2"),
-    play: () => id("control-button-playpause")?.click(),
+    play: () => {
+      const control = id("control-button-playpause");
+      if (!control || control.disabled) return;
+      // Show the change at once; Spotify can take a second to report it.
+      expected = { playing: control.getAttribute("aria-label") !== "Pause", until: Date.now() + 2500 };
+      control.click();
+      showPlaying(expected.playing);
+    },
     prev: () => id("control-button-skip-back")?.click(),
     next: () => id("control-button-skip-forward")?.click(),
     repeat: () => id("control-button-repeat")?.click(),
@@ -113,6 +120,13 @@
     menu: () => id("context-item-link")?.dispatchEvent(new MouseEvent("contextmenu",
       { bubbles: true, cancelable: true, clientX: innerWidth - 40, clientY: 60 })),
   };
+
+  // What the play buttons should show while Spotify catches up with a tap.
+  let expected = null;
+  function showPlaying(playing) {
+    setIcon(miniPlay.firstChild, playing ? "pause" : "play");
+    setIcon(play.firstChild, playing ? "pause" : "play");
+  }
 
   // ---- Tabs -------------------------------------------------------------------------
   let tab = "home";
@@ -132,14 +146,31 @@
     $('#Desktop_LeftSidebar_Id button[aria-label="Open Your Library"]')?.click();
   }
 
+  // Spotify takes seconds to build a page, and nothing is drawn meanwhile. So draw our own
+  // response first, with the old page dimmed, and only then ask for the new one.
+  const afterDraw = (run) => requestAnimationFrame(() => setTimeout(run, 0));
+  function turn(run) {
+    html.classList.add("sw-loading");
+    afterDraw(() => {
+      run();
+      afterDraw(() => html.classList.remove("sw-loading"));
+    });
+  }
+
   const tabs = el("nav", "sw-tabs");
   function addTab(name, label, run) {
     const b = button("", label, run, icon(name), el("span", "", label));
     b.dataset.tab = name;
     tabs.append(b);
   }
-  addTab("home", "Home", () => { id("home-button")?.click(); go("/"); setPage("home"); });
-  addTab("search", "Search", () => { go("/search"); setPage("search"); id("search-input")?.focus(); });
+  addTab("home", "Home", () => {
+    setPage("home");
+    turn(() => { id("home-button")?.click(); go("/"); });
+  });
+  addTab("search", "Search", () => {
+    setPage("search");
+    turn(() => { go("/search"); id("search-input")?.focus(); });
+  });
   addTab("library", "Your Library", openLibrary);
   addTab("create", "Create", () => {
     openLibrary();
@@ -406,6 +437,8 @@
   let triedAt = 0;
   port.onMessage.addListener((message) => {
     if (message.command === "seek") seekTo(message.seconds);
+    if (message.command === "rush") rushing = true;
+    if (message.command === "swap") tell({ swap: message.on });
     if (message.command !== "play") return;
     wantPlay = true;
     triedAt = 0;
@@ -429,14 +462,19 @@
       wantPlay = false;
     } else if (Date.now() - triedAt > 6000) {
       triedAt = Date.now();
+      app(away ? "log/taking-over-from-other-device" : "log/pressing-play");
       if (away) takeOver();
       else control.click();
     }
   }
 
+  // To adswap.js. The simulator has none.
+  const tell = (message) => browser.runtime.sendMessage?.(message);
+
   // ---- Advertisements ---------------------------------------------------------------
   // Spotify names the page after what is playing: "Song \u2022 Artist", or an advertisement.
-  // To get past one we have the app reload the page, and carry on from this note after.
+  // We fast-forward one, which works with the screen off. Failing that, the app reloads the
+  // page, and we carry on from this note after.
   const AD_NOTE = "sw-ad";
   const note = JSON.parse(sessionStorage.getItem(AD_NOTE) || "null");
   // The song heard before the last reload.
@@ -448,12 +486,91 @@
   let heardAt = 0;
   let backAt = 0;
   let onAd = false;
+  // The app's answer that ads are to be skipped, and the players we have sped up.
+  let rushing = false;
+  const rushed = new Set();
+  let adAt = 0;
+  let reloadFor = null;
+  let reported = false;
+
+  function fastForward(ad) {
+    if (!ad) {
+      for (const player of rushed) player.playbackRate = 1;
+      rushed.clear();
+      return;
+    }
+    // "players" comes from background.js.
+    for (const player of rushing && typeof players !== "undefined" ? players : []) {
+      if (player.paused) continue;
+      if (player.playbackRate !== 16) player.playbackRate = 16; // The most Firefox allows.
+      rushed.add(player);
+    }
+    if (rushing && !reported && (rushed.size || Date.now() - adAt > 3000)) {
+      reported = true;
+      app(rushed.size ? "log/fast-forwarding-ad" : "log/found-nothing-to-fast-forward");
+    }
+  }
+
+  // Said ahead of time by the queue, so that the app's answer is in before the ad starts.
+  let warned = false;
+  let readingQueue = false;
+  function watchQueue() {
+    if (typeof queue === "undefined") return; // From background.js.
+    if (queue.read && !readingQueue) {
+      readingQueue = true;
+      app("log/reading-the-queue");
+    }
+    if (queue.adNext === warned) return;
+    warned = queue.adNext;
+    if (warned) {
+      app("log/ad-comes-after-this-song");
+      app("rush");
+    }
+  }
+  // Do not leave a starting ad to the timer, which is slow with the screen off.
+  if (typeof players !== "undefined") {
+    playerStarted = () => setTimeout(() => update(), 100);
+  }
+
+  // How the swap for silence went, for the problem report; and stop it if the player sticks.
+  let counted = false;
+  let swaps = 0;
+  let wasAd = false;
+  function watchSwap(ad) {
+    const ended = wasAd && !ad;
+    wasAd = ad;
+    if (!ad) {
+      // A swapped advertisement can be over before the count below was asked for.
+      if (ended && !counted) {
+        tell({ count: true })?.then((count) => {
+          app(count ? "log/swapped-ad-for-silence" : "log/ad-audio-was-not-swapped");
+        });
+      }
+      counted = false;
+      swaps = 0;
+      return;
+    }
+    if (!counted && Date.now() - adAt > 3000) {
+      counted = true;
+      tell({ count: true })?.then((count) => {
+        swaps = count;
+        app(count ? "log/swapped-ad-for-silence" : "log/ad-audio-was-not-swapped");
+      });
+    }
+    if (swaps && Date.now() - adAt > 15000) {
+      swaps = 0;
+      tell({ stalled: true });
+      app("log/swap-stalled-so-stopped");
+    }
+  }
 
   function watchAds(playing) {
+    watchQueue();
     // Give up if the music does not come back, or we would keep pressing play for ever.
     if (resume && Date.now() - resume.at > 40000) {
       resume = null;
       wantPlay = false;
+      app("log/gave-up-on-play");
     }
     const title = document.title;
     const ad = title === "Advertisement" || title.startsWith("Spotify \u2013 Advertisement");
@@ -473,14 +590,27 @@
         }
       }
     }
-    if (ad === onAd) return;
-    onAd = ad;
-    // Only for music that was playing here a moment ago. If no new song has been heard since
-    // the last reload, the ad has come straight back: leave it muted, or we would loop.
-    if (!ad || elsewhere() || Date.now() - heardAt > 8000 || song === reloadedAfter) return;
-    reloadedAfter = song;
-    sessionStorage.setItem(AD_NOTE, JSON.stringify({ song, at: Date.now() }));
-    app("ad");
+    if (ad !== onAd) {
+      onAd = ad;
+      if (!ad) rushing = false;
+      reported = false;
+      adAt = Date.now();
+      // Reloading is only for music that was playing here a moment ago. If no new song has
+      // been heard since the last reload, the ad has come straight back: leave it, or we
+      // would loop.
+      reloadFor = ad && !elsewhere() && Date.now() - heardAt <= 8000 && song !== reloadedAfter
+        ? song : null;
+      if (ad) app("rush");
+    }
+    fastForward(ad);
+    watchSwap(ad);
+    // Still on the advertisement after all that time: fast-forwarding did not work.
+    if (ad && reloadFor !== null && Date.now() - adAt > 8000) {
+      reloadedAfter = reloadFor;
+      sessionStorage.setItem(AD_NOTE, JSON.stringify({ song: reloadFor, at: Date.now() }));
+      reloadFor = null;
+      app("ad");
+    }
   }
 
   let lastPath = location.pathname;
@@ -542,8 +672,8 @@
 
     const playing = id("control-button-playpause")?.getAttribute("aria-label") === "Pause";
     if (wantPlay) startHere(playing);
-    setIcon(miniPlay.firstChild, playing ? "pause" : "play");
-    setIcon(play.firstChild, playing ? "pause" : "play");
+    if (expected && (expected.playing === playing || Date.now() > expected.until)) expected = null;
+    showPlaying(expected ? expected.playing : playing);
     const added = spotify.addButton()?.getAttribute("aria-checked") === "true";
     setIcon(miniAdd.firstChild, added ? "added" : "add");
     setIcon(add.firstChild, added ? "added" : "add");
@@ -569,5 +699,27 @@
       setText(end, id("playback-duration").textContent);
     }
   }
-  setInterval(update, 500);
+  // Spotify's controls report a change the moment they make it, so do not wait for the timer.
+  let watched = null;
+  let queued = false;
+  const changes = new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    setTimeout(() => {
+      queued = false;
+      update();
+    }, 30);
+  });
+  function watchBar() {
+    const bar = id("now-playing-bar");
+    if (!bar || bar === watched) return;
+    watched = bar;
+    changes.disconnect();
+    changes.observe(bar, { subtree: true, childList: true,
+      attributes: true, attributeFilter: ["aria-label", "aria-checked", "src"] });
+  }
+  setInterval(() => {
+    watchBar();
+    update();
+  }, 500);
 })();
