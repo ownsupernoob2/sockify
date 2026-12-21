@@ -32,13 +32,20 @@ pageWindow.fetch = exportFunction((input, init) => {
 // Spotify's audio players, which need not be anywhere in the page, noted so that skin.js can
 // fast-forward one that is playing an advertisement. They are noted as Spotify listens to
 // them: wrapping play() instead breaks playback, as its promise cannot be handed back.
+// Only the latest few: holding every one Spotify ever made would keep them all in memory.
 const players = new Set();
+const hooked = new WeakSet();
 let playerStarted = null; // Set by skin.js.
 const listen = pageWindow.EventTarget.prototype.addEventListener;
 pageWindow.HTMLMediaElement.prototype.addEventListener = exportFunction(function (type, listener, options) {
-  if (!players.has(this)) {
-    players.add(this);
-    listen.call(this, "playing", exportFunction(() => playerStarted?.(), window));
+  if (!hooked.has(this)) {
+    hooked.add(this);
+    listen.call(this, "playing", exportFunction(() => {
+      players.delete(this);
+      players.add(this);
+      if (players.size > 4) players.delete(players.values().next().value);
+      playerStarted?.();
+    }, window));
   }
   listen.call(this, type, listener, options);
 }, window);

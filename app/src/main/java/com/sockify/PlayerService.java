@@ -67,12 +67,12 @@ public class PlayerService extends Service implements Player.Listener {
 
             @Override
             public void onSkipToNext() {
-                if (player.media != null) player.media.nextTrack();
+                player.next();
             }
 
             @Override
             public void onSkipToPrevious() {
-                if (player.media != null) player.media.previousTrack();
+                player.previous();
             }
 
             @Override
@@ -100,8 +100,8 @@ public class PlayerService extends Service implements Player.Listener {
         String action = intent == null ? null : intent.getAction();
         if (PLAY.equals(action)) play();
         else if (PAUSE.equals(action)) pause();
-        else if (NEXT.equals(action) && player.media != null) player.media.nextTrack();
-        else if (PREVIOUS.equals(action) && player.media != null) player.media.previousTrack();
+        else if (NEXT.equals(action)) player.next();
+        else if (PREVIOUS.equals(action)) player.previous();
         else if (QUIT.equals(action)) {
             pause();
             stopForeground(true);
@@ -113,11 +113,11 @@ public class PlayerService extends Service implements Player.Listener {
     }
 
     private void play() {
-        if (player.media != null) player.media.play();
+        player.play();
     }
 
     private void pause() {
-        if (player.media != null) player.media.pause();
+        player.pause();
     }
 
     @Override

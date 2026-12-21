@@ -3,7 +3,9 @@ package com.sockify;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -12,7 +14,17 @@ import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
+import android.view.WindowManager;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.widget.EditText;
+import android.widget.ImageView;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -58,11 +70,31 @@ final class Panel {
         Window window = dialog.getWindow();
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.setGravity(Gravity.BOTTOM);
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     void dismiss() {
         dialog.dismiss();
+    }
+
+    boolean isShowing() {
+        return dialog.isShowing();
+    }
+
+    /** The link at the top of a page that goes back to the menu. */
+    void back(String label, Runnable run) {
+        TextView link = label("\u2039  " + label, 15, GREY);
+        link.setPadding(dp(4), dp(8), dp(16), dp(8));
+        link.setOnClickListener(v -> run.run());
+        page.addView(link, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** A few quiet words, for when there is nothing to list. */
+    void note(String text) {
+        add(label(text, 14, GREY), 16, 4);
     }
 
     /** Empties the sheet for another page, and shows it. */
@@ -96,6 +128,98 @@ final class Panel {
         LinearLayout row = row(name, about);
         tappable(row, CARD, run);
         add(row, 6, 0);
+    }
+
+    /** A row of a list that can be searched: its words, a small cover (loaded when it can) and what it does. */
+    static final class Entry {
+        final String name;
+        final String about;
+        final Supplier<Bitmap> cover;
+        final Runnable run;
+
+        Entry(String name, String about, Supplier<Bitmap> cover, Runnable run) {
+            this.name = name;
+            this.about = about;
+            this.cover = cover;
+            this.run = run;
+        }
+    }
+
+    private static final ExecutorService COVERS = Executors.newFixedThreadPool(2);
+
+    /** A search box over a list of rows with covers; typing narrows it, with no redraw of the sheet. */
+    void list(String hint, List<Entry> entries, int most) {
+        EditText box = new EditText(activity);
+        box.setHint(hint);
+        box.setHintTextColor(GREY);
+        box.setTextColor(Color.WHITE);
+        box.setTextSize(15);
+        box.setSingleLine(true);
+        box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        box.setBackground(rounded(0xFF2A2A2A, 10));
+        box.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout results = column();
+        box.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                fill(results, entries, s.toString(), most);
+            }
+        });
+        add(box, 8, 0);
+        add(results, 6, 0);
+        fill(results, entries, "", most);
+    }
+
+    private void fill(LinearLayout results, List<Entry> entries, String query, int most) {
+        results.removeAllViews();
+        String wanted = query.toLowerCase(java.util.Locale.ROOT).trim();
+        int shown = 0;
+        for (Entry one : entries) {
+            if (!wanted.isEmpty()
+                    && !one.name.toLowerCase(java.util.Locale.ROOT).contains(wanted)
+                    && !(one.about != null && one.about.toLowerCase(java.util.Locale.ROOT).contains(wanted))) {
+                continue;
+            }
+            if (shown++ >= most) break;
+            LinearLayout row = row(one.name, one.about);
+            ImageView cover = new ImageView(activity);
+            cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            cover.setBackground(rounded(0xFF333333, 6));
+            cover.setClipToOutline(true);
+            cover.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(6));
+                }
+            });
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(48), dp(48));
+            size.rightMargin = dp(12);
+            row.addView(cover, 0, size);
+            if (one.cover != null) {
+                COVERS.execute(() -> {
+                    if (!cover.isAttachedToWindow()) return; // Typed past it already.
+                    Bitmap picture = one.cover.get();
+                    if (picture != null) cover.post(() -> cover.setImageBitmap(picture));
+                });
+            }
+            tappable(row, CARD, one.run);
+            LinearLayout.LayoutParams params = full();
+            params.topMargin = dp(6);
+            results.addView(row, params);
+        }
+        if (shown == 0 && !wanted.isEmpty()) {
+            TextView none = label("Nothing matches \u201c" + query.trim() + "\u201d", 14, GREY);
+            none.setPadding(dp(4), dp(16), dp(4), dp(16));
+            results.addView(none);
+        }
     }
 
     /** A row with a switch; tapping anywhere on it flips it. */

@@ -1,14 +1,14 @@
 {
   "manifest_version": 2,
   "name": "Sockify tweaks",
-  "version": "5.9",
+  "version": "6.8",
   "browser_specific_settings": {
     "gecko": { "id": "tweaks@sockify" }
   },
   "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "webRequest", "webRequestBlocking",
     "*://*.scdn.co/*", "*://*.spotifycdn.com/*", "*://*.2mdn.net/*", "*://*.amillionads.com/*", "https://open.spotify.com/*"],
   "background": { "scripts": ["adswap.js"] },
-  "web_accessible_resources": ["silence.mp4"],
+  "web_accessible_resources": ["silence.mp4", "offline.html"],
   "content_scripts": [
     {
       "matches": ["https://open.spotify.com/*"],

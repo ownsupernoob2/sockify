@@ -16,6 +16,7 @@ Download an APK from [Releases](https://github.com/ownsupernoob2/sockify/release
 - Keeps Spotify's web player going with the screen off, with lock screen and notification controls
 - Reshapes the web player to look more like a phone app
 - Hands playback over from the Spotify app, if the phone has it
+- Plays music files already on your phone (the **On device** tab): pick the folders once and the songs are listed like a playlist, play in the usual mini and full player, and get the same lock screen and notification controls
 - Installs Firefox extensions from addons.mozilla.org
 - Tries to skip or shorten Spotify's ads, and mutes what is left (both are on to start with and can be switched off in the app menu), and keeps a count of how that went
 - Keeps a short event log on your phone (no song names or account details). It is only sent if you share it from the app menu, under **Share problem report**

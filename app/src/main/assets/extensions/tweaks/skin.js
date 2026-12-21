@@ -5,6 +5,8 @@
   // The mobile site has its own layout.
   if (/Mobile|Android/.test(navigator.userAgent) || window.swSkin) return;
   window.swSkin = true;
+  // With no signal the app shows a page of its own, which this draws from what is on the phone.
+  const OFFLINE = location.protocol === "moz-extension:";
 
   const html = document.documentElement;
   const $ = (selector, from = document) => from.querySelector(selector);
@@ -38,6 +40,8 @@
     clock: stroke("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2"),
     bell: stroke("M4 10v4h4l9 5V5l-9 5zM20 9v6"),
     gear: stroke("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"),
+    local: stroke("M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2"),
+    note: stroke("M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"),
     people: stroke("M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M18 15c3 1 4 3 4 6"),
   };
 
@@ -101,6 +105,7 @@
   const spotify = {
     widget: () => id("now-playing-widget-v2"),
     play: () => {
+      if (local.active) { local.playing = !local.playing; local.at = performance.now(); showPlaying(local.playing); app("local/toggle"); return; }
       const control = id("control-button-playpause");
       if (!control || control.disabled) return;
       // Show the change at once; Spotify can take a second to report it.
@@ -108,8 +113,8 @@
       control.click();
       showPlaying(expected.playing);
     },
-    prev: () => id("control-button-skip-back")?.click(),
-    next: () => id("control-button-skip-forward")?.click(),
+    prev: () => (local.active ? app("local/previous") : id("control-button-skip-back")?.click()),
+    next: () => (local.active ? app("local/next") : id("control-button-skip-forward")?.click()),
     repeat: () => id("control-button-repeat")?.click(),
     shuffleButton: () => id("general-controls")?.querySelector("button"),
     shuffle: () => spotify.shuffleButton()?.click(),
@@ -134,10 +139,11 @@
   function setPage(name) {
     page = name;
     if (name !== "other") tab = name;
-    for (const p of ["home", "search", "library", "other"]) html.classList.toggle("sw-" + p, p === name);
+    for (const p of ["home", "search", "library", "local", "other"]) html.classList.toggle("sw-" + p, p === name);
     for (const b of tabs.children) b.classList.toggle("sw-on", b.dataset.tab === tab);
   }
   function pageForPath() {
+    if (OFFLINE) return "local";
     if (location.pathname === "/") return "home";
     return location.pathname.startsWith("/search") ? "search" : "other";
   }
@@ -159,8 +165,14 @@
 
   const tabs = el("nav", "sw-tabs");
   function addTab(name, label, run) {
+    // Offline, each tab shows what is on the phone: Spotify itself is not there to open.
+    if (OFFLINE && name === "create") return;
+    // Offline only this phone's music is reachable: the rest waits for the connection.
+    const locked = OFFLINE && name !== "local";
+    if (locked) run = () => {};
     const b = button("", label, run, icon(name), el("span", "", label));
     b.dataset.tab = name;
+    if (locked) { b.classList.add("sw-locked"); b.setAttribute("aria-disabled", "true"); }
     tabs.append(b);
   }
   addTab("home", "Home", () => {
@@ -172,6 +184,10 @@
     turn(() => { go("/search"); id("search-input")?.focus(); });
   });
   addTab("library", "Your Library", openLibrary);
+  addTab("local", "On device", () => {
+    setPage("local");
+    app("local/list");
+  });
   addTab("create", "Create", () => {
     openLibrary();
     setTimeout(() => $('#Desktop_LeftSidebar_Id button[aria-label="Create"]')?.click(), 300);
@@ -252,6 +268,12 @@
   // Move Spotify's own progress bar: that works whichever device is playing, and before
   // this one has played anything. The engine's media controls only reach what plays here.
   function seekTo(seconds) {
+    if (local.active) {
+      local.position = seconds;
+      local.at = performance.now();
+      app("local/seek/" + Math.round(seconds));
+      return;
+    }
     const bar = $('[data-testid="playback-progressbar"] input');
     if (!bar) return;
     bar.step = 1;
@@ -319,9 +341,48 @@
   const back = button("sw-back", "Back", () => history.back(), icon("back"));
 
   // ---- Taps on Spotify's pages ------------------------------------------------------
+  let allowMenu = false;
+  let lastDots = null;
   addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
+
+    // The 3 dots on a song open a drawer in the app (download, delete, play) instead of the
+    // desktop pop-up menu; its "More options" shows Spotify's own menu again.
+    const dots = target.closest('[data-testid="tracklist-row"] button[data-testid="more-button"], [data-testid="tracklist-row"] button[aria-label^="More options"]');
+    if (dots && !allowMenu) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      const songRow = dots.closest('[data-testid="tracklist-row"]');
+      lastDots = dots;
+      port.postMessage({ songMenu: {
+        t: $('[data-testid="internal-track-link"]', songRow)?.textContent || "",
+        a: [...songRow.querySelectorAll('a[href^="/artist/"]')].map((a) => a.textContent).join(", "),
+        c: songRow.querySelector('img[src^="https://i.scdn.co/"]')?.src || "",
+      } });
+      return;
+    }
+
+    // A song that is also on the phone plays from there, as if it were downloaded.
+    const trackRow = target.closest('[data-testid="tracklist-row"]');
+    const pressed = target.closest("button");
+    if (trackRow && localSongs.length && !target.closest("input")
+        && (!pressed || /^Play/.test(pressed.getAttribute("aria-label") || ""))) {
+      const mine = matchLocal(trackRow);
+      if (mine >= 0) {
+        const rows = [...(trackRow.closest("#main-view") || document).querySelectorAll('[data-testid="tracklist-row"]')];
+        const queue = [mine];
+        for (const row of rows.slice(rows.indexOf(trackRow) + 1)) {
+          const other = matchLocal(row);
+          if (other >= 0 && !queue.includes(other)) queue.push(other);
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        app("local/queue/" + queue.join(","));
+        return;
+      }
+    }
 
     // Remember what is being played from, for the top of the full player.
     if (target.closest('[data-testid="tracklist-row"], [data-testid="play-button"]')) {
@@ -408,6 +469,7 @@
     }
     const rgb = html.classList.contains("sw-full") ? songColor
       : html.classList.contains("sw-drawer-open") ? [31, 31, 31]
+      : page === "local" ? LOCAL_COLOR
       : header ? pageColor : [18, 18, 18];
     const hex = rgb.map((c) => c.toString(16).padStart(2, "0")).join("");
     if (hex !== statusColor) {
@@ -436,8 +498,21 @@
   let wantPlay = false;
   let triedAt = 0;
   port.onMessage.addListener((message) => {
+    if (message.command === "locallist") showSongs(message);
+    if (message.command === "localcover") gotCover(message.key, message.art);
+    if (message.command === "localstate") {
+      Object.assign(local, message, { at: performance.now() });
+      if (!message.active) local.index = -1;
+      markPlaying();
+      update();
+    }
     if (message.command === "seek") seekTo(message.seconds);
     if (message.command === "rush") rushing = true;
+    if (message.command === "spotifymenu") {
+      allowMenu = true;
+      lastDots?.click();
+      allowMenu = false;
+    }
     if (message.command === "swap") tell({ swap: message.on });
     if (message.command !== "play") return;
     wantPlay = true;
@@ -613,6 +688,328 @@
     }
   }
 
+  // ---- Music on the phone -----------------------------------------------------------
+  // The app plays the files. Here they look like any other playlist, and while one plays
+  // the mini player and full player show it, with the same buttons.
+  const LOCAL_COLOR = [31, 58, 46];
+  const local = { active: false, playing: false, title: "", artist: "", art: "", position: 0,
+    duration: 0, index: -1, at: 0 };
+  const noArt = "data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#282828"/>'
+    + '<g fill="none" stroke="#b3b3b3" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round" transform="translate(6 6) scale(.5)">'
+    + '<path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></g></svg>');
+
+  const localSearch = document.createElement("input");
+  localSearch.type = "search";
+  localSearch.className = "sw-localsearch";
+  localSearch.placeholder = "Search songs and playlists";
+  localSearch.setAttribute("enterkeyhint", "search");
+  let searchTimer = 0;
+  localSearch.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => drawLocal(), 120);
+  });
+  const localCount = el("small", "", "");
+  const localRows = el("div", "sw-rows");
+  const localPlay = button("sw-bigplay", "Play", () => {
+    if (local.active && local.index >= 0) spotify.play();
+    else app("local/play/0");
+  }, icon("play"));
+  const localHeading = el("h1", "", "On this device");
+  const localHead = el("div", "sw-localhead",
+    button("sw-backlist", "Back", () => { viewing = null; drawLocal(); }, icon("back")), localHeading, localCount);
+  const localEmpty = el("div", "sw-localempty",
+    el("b", "", "Your music, right here"),
+    el("span", "", "Pick the folders your songs are in and they will play like everything else."),
+    button("sw-signup", "Add a folder", () => app("local/folder"), "Add a folder"));
+  localEmpty.style.display = "none";
+  const localView = el("div", "sw-localpage", localHead,
+    el("div", "sw-localbar", localPlay, button("sw-addfolder", "Add a folder", () => app("local/folder"), icon("create"))),
+    localSearch, localRows, localEmpty);
+
+  // Names compared loosely: case, accents, "(Remastered)" and the like do not matter.
+  const plain = (text) => (text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\(.*?\)|\[.*?\]/g, "").replace(/ - .*$/, "").replace(/[^a-z0-9]+/g, " ").trim();
+  let localSongs = [];
+  function setLocalSongs(songs) {
+    localSongs = songs.map(([name, by]) => ({
+      titles: new Set([plain(name), plain(name.split(" - ").slice(1).join(" - "))].filter(Boolean)),
+      artists: by === "Unknown artist" ? null
+        : by.split(/;|,|&|\/| feat\.? | x /i).map(plain).filter(Boolean),
+    }));
+  }
+  function matchLocal(row) {
+    const name = plain($('[data-testid="internal-track-link"]', row)?.textContent);
+    if (!name) return -1;
+    const by = [...row.querySelectorAll('a[href^="/artist/"]')].map((a) => plain(a.textContent));
+    return localSongs.findIndex((song) => song.titles.has(name)
+      && (!song.artists || song.artists.some((a) => by.some((b) => b === a || b.includes(a) || a.includes(b)))));
+  }
+
+  // Songs that are on the phone have a small downloaded mark by the artist, like Spotify's own.
+  setInterval(() => {
+    if (document.hidden || !localSongs.length) return;
+    for (const row of document.querySelectorAll('#main-view [data-testid="tracklist-row"]')) {
+      const have = matchLocal(row) >= 0;
+      row.querySelectorAll('a[href^="/artist/"]').forEach((a, i) => a.classList.toggle("sw-dlfirst", have && i === 0));
+    }
+  }, 800);
+
+  // What the app last said: the songs, and the playlists saved earlier. Looking at one
+  // playlist swaps the songs for its own.
+  let lastList = null;
+  let viewing = null;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  // Small covers, asked for from the app as rows come into view: they come from the phone itself,
+  // so they show with no signal too.
+  const covers = new Map();
+  const asked = new Set();
+  const coverWatch = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const img = entry.target;
+      coverWatch.unobserve(img);
+      const key = img.dataset.cover;
+      if (covers.has(key)) {
+        if (covers.get(key)) img.src = covers.get(key);
+      } else if (!asked.has(key)) {
+        asked.add(key);
+        app("local/cover/" + key);
+      }
+    }
+  }, { root: localView, rootMargin: "300px" });
+  function gotCover(key, art) {
+    covers.set(key, art);
+    asked.delete(key);
+    if (!art) return;
+    for (const img of localRows.querySelectorAll("img.sw-cover")) if (img.dataset.cover === key) img.src = art;
+  }
+  function songRow(name, by, run, index, cover) {
+    const img = document.createElement("img");
+    img.className = "sw-cover";
+    img.alt = "";
+    img.src = noArt;
+    if (cover) {
+      img.dataset.cover = cover;
+      coverWatch.observe(img);
+    }
+    const row = el("button", "sw-songrow" + (run ? "" : " sw-gone"), img,
+      el("span", "", el("b", "", name), el("small", "", by)));
+    if (index >= 0) row.dataset.song = index;
+    if (run) row.addEventListener("click", run);
+    return row;
+  }
+  function showSongs(message) {
+    // Covers are found by the song's place in the list, which a changed list shuffles.
+    if (!lastList || lastList.tracks !== message.tracks) {
+      covers.clear();
+      asked.clear();
+    }
+    lastList = message;
+    const songs = JSON.parse(message.tracks);
+    setLocalSongs(songs);
+    drawLocal();
+  }
+  function drawLocal() {
+    const message = lastList;
+    if (!message) return;
+    const songs = JSON.parse(message.tracks);
+    const playlists = JSON.parse(message.playlists || "[]");
+    const open = viewing && playlists.find((p) => p.id === viewing);
+    if (viewing && !open) viewing = null;
+    const rows = document.createDocumentFragment();
+    localView.classList.toggle("sw-inlist", !!open);
+    const norm = (text) => (text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const query = norm(localSearch.value).trim();
+    const hit = (...parts) => !query || parts.some((part) => norm(part).includes(query));
+    let shown = 0;
+    if (open) {
+      const have = open.songs.filter((s) => s[2] >= 0).length;
+      localHeading.textContent = open.name;
+      localCount.textContent = `${have} of ${plural(open.songs.length, "song")} on this phone`;
+      localView.classList.remove("sw-nosongs");
+      localEmpty.style.display = "none";
+      // From a song on, as in a playlist.
+      open.songs.forEach(([name, by, at], i) => {
+        if (!hit(name, by)) return;
+        const queue = () => open.songs.slice(i).map((s) => s[2]).filter((n, j, all) => n >= 0 && all.indexOf(n) === j);
+        rows.append(songRow(name, at >= 0 ? by : `${by} · not on this phone`,
+          at >= 0 ? () => app("local/queue/" + queue().join(",")) : null, at, at >= 0 ? "s-" + at : ""));
+        shown++;
+      });
+    } else {
+      const empty = !songs.length && !playlists.length;
+      localHeading.textContent = OFFLINE ? "You're offline" : "On this device";
+      localEmpty.style.display = empty && !message.scanning ? "" : "none";
+      localCount.textContent = (OFFLINE ? "Showing what is on this phone  ·  " : "") + (!songs.length
+        ? (message.scanning ? "Looking for songs" : "") : plural(songs.length, "song"));
+      localView.classList.toggle("sw-nosongs", empty);
+      const found = playlists.filter((p) => hit(p.name));
+      if (found.length) {
+        rows.append(el("h2", "sw-sub", "Playlists"));
+        for (const p of found) {
+          const have = p.songs.filter((s) => s[2] >= 0).length;
+          rows.append(songRow(p.name, `${have} of ${plural(p.songs.length, "song")} on this phone`,
+            () => { viewing = p.id; drawLocal(); localView.scrollTop = 0; }, -1, "p-" + p.id));
+          shown++;
+        }
+      }
+      const mine = [];
+      songs.forEach(([name, by], i) => { if (hit(name, by)) mine.push([name, by, i]); });
+      if (mine.length && playlists.length) rows.append(el("h2", "sw-sub", "Songs"));
+      for (const [name, by, i] of mine) {
+        rows.append(songRow(name, by, () => app("local/play/" + i), i, "s-" + i));
+        shown++;
+      }
+    }
+    if (query && !shown) rows.append(el("div", "sw-nomatch", `Nothing matches "${localSearch.value.trim()}"`));
+    localRows.replaceChildren(rows);
+    markPlaying();
+  }
+  function markPlaying() {
+    localMarked?.classList.remove("sw-now");
+    localMarked = local.active && local.index >= 0 ? localRows.querySelector(`[data-song="${local.index}"]`) : null;
+    localMarked?.classList.add("sw-now");
+    setIcon(localPlay.firstChild, local.active && local.playing ? "pause" : "play");
+  }
+  let localMarked = null;
+
+  // ---- Saving playlists ---------------------------------------------------------------
+  // What a playlist page shows is kept on the phone, for when there is no signal. Spotify only
+  // draws the rows near the screen, so each is added as it is seen.
+  const seen = {};
+  let seenChanged = 0;
+  function watchPlaylist() {
+    const at = location.pathname.match(/^\/playlist\/([A-Za-z0-9]+)/);
+    const id = at ? at[1] : location.pathname === "/collection/tracks" ? "liked" : null;
+    if (!id) return;
+    const name = id === "liked" ? "Liked Songs" : $('#main-view [data-testid="entityTitle"]')?.textContent.trim();
+    // The page also lists recommended songs below, numbered from the top again, so only the
+    // grid of the first row (the playlist itself) is read.
+    const first = $('#main-view [data-testid="tracklist-row"]');
+    const grid = first && (first.closest('[role="grid"]') || first.closest("[data-testid]:not([data-testid=\"tracklist-row\"])"));
+    const rows = grid ? grid.querySelectorAll('[data-testid="tracklist-row"]') : [];
+    if (!name || !rows.length) return;
+    const mine = seen[id] ||= { id, name, total: 0, songs: new Map() };
+    mine.name = name;
+    mine.cover = [...document.querySelectorAll('#main-view img[src^="https://i.scdn.co/"]')]
+      .find((img) => !img.closest('[data-testid="tracklist-row"]'))?.src || mine.cover || "";
+    mine.total = +$('#main-view [aria-rowcount]')?.getAttribute("aria-rowcount") - 1 || 0;
+    for (const row of rows) {
+      const title = $('[data-testid="internal-track-link"]', row)?.textContent;
+      const by = [...row.querySelectorAll('a[href^="/artist/"]')].map((a) => a.textContent).join(", ");
+      const place = +(row.getAttribute("aria-rowindex") || row.closest("[aria-rowindex]")?.getAttribute("aria-rowindex"));
+      if (!title || !place) continue;
+      const cover = row.querySelector('img[src^="https://i.scdn.co/"]')?.src || "";
+      const song = [place - 2, title, by, cover]; // The grid's header is its first row.
+      const old = mine.songs.get(song[0]);
+      if (!old || old[1] !== title || old[2] !== by || (cover && old[3] !== cover)) {
+        mine.songs.set(song[0], song);
+        mine.dirty = true;
+        seenChanged = Date.now();
+      }
+    }
+  }
+  // The page's own Download button saves the playlist on the phone instead. Spotify draws only
+  // the rows near the screen, so the list is scrolled through first to see every song.
+  let downloading = false;
+  function playlistId() {
+    const at = location.pathname.match(/^\/playlist\/([A-Za-z0-9]+)/);
+    return at ? at[1] : location.pathname === "/collection/tracks" ? "liked" : null;
+  }
+  function scroller() {
+    for (let el = $('#main-view [data-testid="tracklist-row"]'); el; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight + 50 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el;
+    }
+    return null;
+  }
+  async function downloadThis() {
+    const id = playlistId();
+    if (!id || downloading) return;
+    downloading = true;
+    // The page scrolls itself to read every song; a box over it explains the movement.
+    const looking = el("div", "sw-looking");
+    looking.append(el("div", "sw-looking-bars"), el("strong", "", "Looking through this playlist"),
+      el("span", "", "Finding every song to download"));
+    for (let i = 0; i < 4; i++) looking.firstChild.append(el("i"));
+    document.body.append(looking);
+    try {
+      const box = scroller();
+      const top = box ? box.scrollTop : 0;
+      if (box) {
+        box.scrollTop = 0;
+        for (let i = 0; i < 400; i++) {
+          watchPlaylist();
+          await new Promise((done) => setTimeout(done, 250));
+          watchPlaylist();
+          const before = box.scrollTop;
+          box.scrollTop += box.clientHeight * 0.8;
+          if (box.scrollTop === before) break;
+        }
+        box.scrollTop = top;
+      }
+      watchPlaylist();
+      const mine = seen[id];
+      if (mine) {
+        mine.dirty = false;
+        const songs = [...mine.songs.values()].map(([p, t, a, c]) => ({ p, t, a, c }));
+        port.postMessage({ playlist: { id: mine.id, name: mine.name, cover: mine.cover, total: mine.total, songs } });
+      }
+      port.postMessage({ download: id });
+    } finally {
+      looking.classList.add("sw-out");
+      setTimeout(() => looking.remove(), 300);
+      downloading = false;
+    }
+  }
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.('[data-testid="action-bar-row"] button[aria-label="Download"]');
+    if (!button || !playlistId()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    downloadThis();
+  }, true);
+  // Said once the page has been still for a moment.
+  setInterval(() => {
+    if (!seenChanged || Date.now() - seenChanged < 2000) return;
+    seenChanged = 0;
+    for (const mine of Object.values(seen)) {
+      if (!mine.dirty) continue;
+      mine.dirty = false;
+      // Objects, not arrays of arrays: the app never receives a message with those.
+      const songs = [...mine.songs.values()].map(([p, t, a, c]) => ({ p, t, a, c }));
+      port.postMessage({ playlist: { id: mine.id, name: mine.name, cover: mine.cover, total: mine.total, songs } });
+    }
+  }, 1000);
+
+  // The mini player and full player, drawn from what the app says about the song.
+  function showLocalSong() {
+    html.classList.add("sw-local-on", "sw-playing");
+    title.set(local.title);
+    artist.set(local.artist);
+    miniText.set(`${local.title} • ${local.artist}`);
+    setArt(local.art || noArt);
+    if (!local.art && songColor.join() !== LOCAL_COLOR.join()) {
+      songColor = LOCAL_COLOR;
+      html.style.setProperty("--sw-color", `rgb(${LOCAL_COLOR})`);
+    }
+    showPlaying(local.playing);
+    setText(from, "Playing from");
+    setText(fromName, "On this device");
+    length = local.duration;
+    const position = Math.min(local.duration || Infinity,
+      local.position + (local.playing ? (performance.now() - local.at) / 1000 : 0));
+    if (!seeking && length) {
+      const fraction = Math.min(1, position / length);
+      seek.value = Math.round(fraction * 1000);
+      paint(fraction);
+      setText(now, clock(position));
+      setText(end, clock(length));
+    }
+  }
+  const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
   let lastPath = location.pathname;
   let ready = false;
   let signedIn = false;
@@ -620,15 +1017,17 @@
   function update() {
     if (!id("now-playing-bar") && !$("#Desktop_LeftSidebar_Id")) return;
     if (!tabs.isConnected) {
-      document.body.append(tabs, mini, full, avatar, back, panelHead, shade, drawer, account);
+      document.body.append(tabs, localView, mini, full, avatar, back, panelHead, shade, drawer, account);
       html.classList.add("sw");
       setPage(pageForPath());
     }
     html.classList.toggle("sw-liked", location.pathname === "/collection/tracks");
+    watchPlaylist();
     // Lets the app hide its own menu button, since our menu has "App options".
     if (!ready) {
       ready = true;
       app("ready");
+      app("local/list");
     }
     if (!signedIn && id("user-widget-link")) {
       signedIn = true;
@@ -656,6 +1055,11 @@
     }
     setText(avatar, face ? "" : userName().slice(0, 1));
 
+    if (local.active) {
+      showLocalSong();
+      return;
+    }
+    html.classList.remove("sw-local-on");
     watchAds(id("control-button-playpause")?.getAttribute("aria-label") === "Pause");
     // A reloaded page may show no song until asked to play.
     if (wantPlay && !id("context-item-link")) startHere(false);
@@ -722,4 +1126,50 @@
     watchBar();
     update();
   }, 500);
+  // ---- Loading and pop-ups ---------------------------------------------------------------
+  // Tells the app when the page has real content, so its loading screen can fade out.
+  (() => {
+    if (OFFLINE) { app("content"); return; }
+    const waited = Date.now();
+    const check = setInterval(() => {
+      // No connection and the page came from the cache: the app shows its own offline page.
+      if (!navigator.onLine && Date.now() - waited > 4000) {
+        clearInterval(check);
+        app("offline");
+        return;
+      }
+      if (document.querySelectorAll("#main-view a[href]").length >= 6 || Date.now() - waited > 20000) {
+        clearInterval(check);
+        app("content");
+      }
+    }, 300);
+  })();
+
+  // Spotify's Premium offers cover the page, and on a phone their close button can be off the
+  // screen. They are hidden as soon as they appear.
+  (() => {
+    const gone = new WeakSet();
+    setInterval(() => {
+      for (const box of document.querySelectorAll('[role="dialog"], [aria-modal="true"]')) {
+        if (gone.has(box) || !/premium/i.test(box.textContent)) continue;
+        gone.add(box);
+        // The dim layer is a parent or neighbour of the box: hide the whole overlay.
+        let top = box;
+        while (top.parentElement && top.parentElement !== document.body
+            && !top.parentElement.querySelector("#main-view")) top = top.parentElement;
+        top.style.setProperty("display", "none", "important");
+        document.body.style.removeProperty("overflow");
+        document.body.style.removeProperty("pointer-events");
+      }
+    }, 500);
+  })();
+
+  // Offline page: go back to Spotify as soon as there is a connection again.
+  if (OFFLINE) {
+    const back = () => app("online");
+    addEventListener("online", back);
+    setInterval(() => {
+      fetch("https://open.spotify.com/robots.txt", { mode: "no-cors", cache: "no-store" }).then(back, () => {});
+    }, 8000);
+  }
 })();

@@ -712,3 +712,249 @@ html.sw [data-testid="tracklist-row"]:active {
 html.sw.sw-loading #main-view {
   opacity: 0.35;
 }
+
+/* ---- Music on the phone: a page like any playlist, and the players showing its songs ---- */
+.sw-localpage {
+  position: fixed;
+  inset: 0;
+  display: none;
+  overflow-y: auto;
+  padding: 64px 16px calc(var(--sw-tabs) + 80px);
+  background: linear-gradient(#1f3a2e, #121212 320px);
+  color: #fff;
+  z-index: 5;
+}
+html.sw.sw-local .sw-localpage {
+  display: block;
+}
+.sw-localhead h1 {
+  margin: 0 0 4px;
+  font-size: 28px;
+  font-weight: 700;
+}
+.sw-localhead small {
+  color: #b3b3b3;
+  font-size: 14px;
+}
+.sw-localbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0 12px;
+}
+.sw-localpage button {
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+}
+.sw-localpage .sw-bigplay {
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #1ed760;
+  color: #000;
+}
+.sw-localpage .sw-addfolder {
+  padding: 8px;
+  color: #b3b3b3;
+}
+.sw-songrow {
+  width: 100%;
+  min-height: 60px;
+  padding: 6px 0 !important;
+  text-align: left;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+.sw-songrow .sw-cover {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  margin-right: 12px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #282828;
+}
+.sw-localsearch {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 8px;
+  outline: none;
+  background: #2a2a2a;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+}
+.sw-localsearch::placeholder {
+  color: #a0a0a0;
+}
+.sw-nosongs .sw-localsearch {
+  display: none;
+}
+.sw-nomatch {
+  padding: 24px 0;
+  color: #b3b3b3;
+  text-align: center;
+}
+.sw-songrow span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sw-songrow b {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sw-songrow small {
+  overflow: hidden;
+  color: #b3b3b3;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sw-songrow.sw-gone {
+  opacity: 0.45;
+}
+.sw-sub {
+  margin: 20px 0 4px;
+  font-size: 20px;
+  font-weight: 700;
+}
+.sw-backlist {
+  display: none !important;
+  margin: -8px 0 4px -8px;
+  padding: 8px;
+}
+.sw-inlist .sw-backlist {
+  display: flex !important;
+}
+.sw-songrow.sw-now b {
+  color: #1ed760;
+}
+.sw-nosongs .sw-localbar {
+  display: none;
+}
+.sw-localempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 48px;
+  text-align: center;
+}
+.sw-localempty b {
+  font-size: 22px;
+}
+.sw-localempty span {
+  color: #b3b3b3;
+  font-size: 14px;
+}
+.sw-localpage .sw-signup {
+  justify-content: center;
+  height: 48px;
+  padding: 0 32px;
+  border-radius: 24px;
+  background: #1ed760;
+  color: #000;
+  font-weight: 700;
+}
+/* A song from the phone has none of these. */
+html.sw-local-on .sw-mini button[aria-label="Devices"],
+html.sw-local-on .sw-mini button[aria-label="Add to library"],
+html.sw-local-on .sw-full-player :is(.sw-add, .sw-extras, .sw-lyricscard) {
+  display: none;
+}
+html.sw-local-on .sw-full-player :is(.sw-shuffle, .sw-repeat, [aria-label="More"]) {
+  visibility: hidden;
+}
+
+html.sw.sw-local .sw-account {
+  display: none !important;
+}
+
+/* A song that is on the phone: Spotify's downloaded mark before the artist. */
+a.sw-dlfirst::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%231ed760'/%3E%3Cpath d='M8 3.8v5.6M5.4 7.4 8 10l2.6-2.6' stroke='%23000' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Spotify's song menu, drawn as a drawer from the bottom instead of a desktop pop-up. */
+div:has(> #context-menu) {
+  position: fixed !important;
+  inset: auto 0 0 0 !important;
+  transform: none !important;
+  width: 100% !important;
+  z-index: 2147483000 !important;
+  animation: sw-sheet 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#context-menu {
+  width: 100% !important;
+}
+#context-menu > div {
+  width: 100% !important;
+  max-width: none !important;
+  max-height: 80vh !important;
+  overflow-y: auto !important;
+  box-sizing: border-box !important;
+  padding: 14px 12px calc(env(safe-area-inset-bottom, 0px) + 18px) !important;
+  border-radius: 20px 20px 0 0 !important;
+  background: #222 !important;
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.6) !important;
+}
+#context-menu [role="menuitem"] {
+  min-height: 44px !important;
+}
+body:has(#context-menu)::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 2147482999;
+  animation: sw-fade 0.2s ease-out;
+}
+div:has(> [role="tooltip"]) {
+  display: none !important;
+}
+@keyframes sw-sheet {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes sw-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Offline: tabs that need Spotify are greyed out and do nothing. */
+.sw-tabs .sw-locked { opacity: 0.35; pointer-events: none; }
+
+/* Shown over the page while a download reads every song of a playlist. */
+.sw-looking { position: fixed; z-index: 2147483000; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(78vw, 320px); padding: 24px 20px; border-radius: 20px; background: #282828;
+  box-shadow: 0 12px 40px rgba(0,0,0,.6); display: flex; flex-direction: column; align-items: center;
+  gap: 8px; text-align: center; color: #fff; animation: sw-pop .22s ease-out; }
+.sw-looking.sw-out { opacity: 0; transition: opacity .25s; }
+.sw-looking strong { font-size: 16px; }
+.sw-looking span { font-size: 13px; color: #b3b3b3; }
+.sw-looking-bars { display: flex; align-items: center; gap: 5px; height: 32px; margin-bottom: 6px; }
+.sw-looking-bars i { width: 6px; height: 100%; border-radius: 3px; background: #1ed760;
+  animation: sw-dance 1s ease-in-out infinite; }
+.sw-looking-bars i:nth-child(2) { animation-delay: .15s; }
+.sw-looking-bars i:nth-child(3) { animation-delay: .3s; }
+.sw-looking-bars i:nth-child(4) { animation-delay: .45s; }
+@keyframes sw-dance { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+@keyframes sw-pop { from { opacity: 0; transform: translate(-50%, -46%) scale(.96); } }
